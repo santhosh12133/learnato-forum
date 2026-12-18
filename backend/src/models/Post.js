@@ -43,9 +43,14 @@ if (process.env.USE_MOCK_DB === 'true') {
       async exec() {
         let res = applyFilter(posts.slice(), filter);
         if (this._sort) {
-          const key = Object.keys(this._sort)[0];
-          const dir = this._sort[key];
-          res.sort((a,b)=> (a[key] < b[key] ? dir : -dir));
+          const keys = Object.entries(this._sort);
+          res.sort((a, b) => {
+            for (const [key, dir] of keys) {
+              if (a[key] < b[key]) return -dir;
+              if (a[key] > b[key]) return dir;
+            }
+            return 0;
+          });
         }
         return res;
       }

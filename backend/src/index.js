@@ -24,28 +24,37 @@ app.use(morgan('dev'));
 app.use(express.json());
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
-// We'll load the posts routes after attempting DB connection so we can
-// fall back to an in-memory mock when MongoDB isn't available.
 
+// Select the data store before importing the model. Never silently switch a
+// production server to volatile storage when its database is unavailable.
+if (process.env.USE_MOCK_DB !== 'true') {
+  try {
+    await mongoose.connect(MONGO_URL);
+    console.log('MongoDB connected');
+  } catch (err) {
+    if (process.env.NODE_ENV === 'production') throw err;
+    console.warn('MongoDB unavailable. Running with temporary in-memory data.');
+    process.env.USE_MOCK_DB = 'true';
+  }
+}
+
+const { default: postsRouter } = await import('./routes/posts.js');
+app.use('/api/posts', postsRouter);
+
+// Express only dispatches errors to middleware registered after the routes.
 app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err.name === 'ZodError') {
+    return res.status(400).json({ error: err.issues[0].message });
+  }
+  if (err.name === 'CastError' || err.name === 'ValidationError' || err.status === 400) {
+    return res.status(400).json({ error: 'Invalid request' });
+  }
+  if (err.status === 413) return res.status(413).json({ error: 'Request too large' });
   console.error(err);
-  res.status(400).json({ error: err.message || 'Bad Request' });
+  return res.status(500).json({ error: 'Internal server error' });
 });
 
-mongoose.connect(MONGO_URL).then(async ()=>{
-  console.log('MongoDB connected');
-  const { default: postsRouter } = await import('./routes/posts.js');
-  app.use('/api/posts', postsRouter);
-  httpServer.listen(PORT, () => {
-    console.log(`API listening on port ${PORT}`);
-  });
-}).catch(async (err)=>{
-  console.error('Mongo connection error', err);
-  console.log('Starting server with in-memory mock DB (USE_MOCK_DB=true)');
-  process.env.USE_MOCK_DB = 'true';
-  const { default: postsRouter } = await import('./routes/posts.js');
-  app.use('/api/posts', postsRouter);
-  httpServer.listen(PORT, () => {
-    console.log(`API listening on port ${PORT} (mock DB)`);
-  });
+httpServer.listen(PORT, () => {
+  console.log(`API listening on port ${httpServer.address().port}`);
 });

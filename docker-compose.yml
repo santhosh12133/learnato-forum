@@ -13,7 +13,7 @@ services:
     environment:
       - MONGO_URL=mongodb://mongo:27017/learnato_forum
       - PORT=4000
-      - ORIGIN=http://localhost
+      - ORIGIN=http://localhost:5173
     depends_on:
       - mongo
     ports:

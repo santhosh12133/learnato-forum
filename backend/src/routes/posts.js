@@ -4,14 +4,24 @@ import Post from '../models/Post.js';
 
 const router = Router();
 
+function searchFilter(query) {
+  const term = z.string().trim().max(200).parse(query ?? '');
+  if (!term) return {};
+  // Treat user input as plain text, including searches such as C++ and [JS].
+  const pattern = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return { $or: ['title', 'content'].map(field => ({
+    [field]: { $regex: pattern, $options: 'i' }
+  })) };
+}
+
 const postSchema = z.object({
-  title: z.string().min(3, 'Title must be at least 3 characters'),
-  content: z.string().min(3, 'Content must be at least 3 characters'),
+  title: z.string().trim().min(3, 'Title must be at least 3 characters'),
+  content: z.string().trim().min(3, 'Content must be at least 3 characters'),
   author: z.string().default('Anonymous').optional()
 });
 
 const replySchema = z.object({
-  content: z.string().min(1, 'Reply cannot be empty'),
+  content: z.string().trim().min(1, 'Reply cannot be empty'),
   author: z.string().default('Anonymous').optional()
 });
 
@@ -27,10 +37,7 @@ router.post('/', async (req, res, next) => {
 router.get('/', async (req, res, next) => {
   try {
     const { sort = 'date', q } = req.query;
-    const filter = q ? { $or: [
-      { title: { $regex: q, $options: 'i' }},
-      { content: { $regex: q, $options: 'i' }}
-    ]} : {};
+    const filter = searchFilter(q);
     const cursor = Post.find(filter);
     if (sort === 'votes') cursor.sort({ votes: -1, createdAt: -1 });
     else cursor.sort({ createdAt: -1 });
@@ -43,16 +50,13 @@ router.get('/', async (req, res, next) => {
 router.get('/similar', async (req, res, next) => {
   try {
     const { q, limit = 5 } = req.query;
-    if (!q) return res.json([]);
-    
-    const filter = { $or: [
-      { title: { $regex: q, $options: 'i' }},
-      { content: { $regex: q, $options: 'i' }}
-    ]};
+    const filter = searchFilter(q);
+    if (!filter.$or) return res.json([]);
+    const count = z.coerce.number().int().min(1).max(50).parse(limit);
     const cursor = Post.find(filter);
     cursor.sort({ createdAt: -1 });
     const posts = await cursor.exec();
-    res.json(posts.slice(0, parseInt(limit) || 5));
+    res.json(posts.slice(0, count));
   } catch (err) { next(err); }
 });
 

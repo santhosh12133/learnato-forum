@@ -74,12 +74,12 @@ Run the entire stack (frontend + backend + MongoDB) with one command:
 
 ```bash
 docker compose up --build
-````
+```
 
 **Access:**
 
 * 🌐 Frontend → [http://localhost:5173](http://localhost:5173)
-* ⚙️ Backend API → [http://localhost:4000/api](http://localhost:4000/api)
+* ⚙️ Backend API → [http://localhost:4000/api/health](http://localhost:4000/api/health)
 
 ---
 
@@ -91,38 +91,39 @@ docker compose up --build
 docker run -p 27017:27017 -d mongo:7
 ```
 
-### Backend Setup
+### Run the API and frontend
+
+From the repository root, run the following commands. The frontend proxies API and Socket.IO requests to port 4000.
 
 ```bash
-cd backend
-cp .env.example .env
-npm install
+npm ci
 npm run dev
-# API runs at http://localhost:4000
 ```
 
-### Frontend Setup
+Open [the forum](http://localhost:5173) or check [API health](http://localhost:4000/api/health). To try the app without MongoDB, set `USE_MOCK_DB=true` for the backend. In-memory posts disappear on restart.
+
+### Verify your changes
 
 ```bash
-cd ../frontend
-npm install
-npm run dev
-# App available at http://localhost:5173
+node --test backend/src/routes/posts.test.js
+npm run build
 ```
 
 ---
 
-## 🧠 API Reference
+## API reference
 
-| Method | Endpoint                | Description           |                      |
-| ------ | ----------------------- | --------------------- | -------------------- |
-| `POST` | `/api/posts`            | Create new post       |                      |
-| `GET`  | `/api/posts?sort=votes  | date&q=term`          | List or search posts |
-| `GET`  | `/api/posts/:id`        | Fetch single post     |                      |
-| `POST` | `/api/posts/:id/reply`  | Add a reply           |                      |
-| `POST` | `/api/posts/:id/upvote` | Upvote a post         |                      |
-| `POST` | `/api/posts/:id/answer` | Mark post as answered |                      |
-| `GET`  | `/api/health`           | Health check endpoint |                      |
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| POST | `/api/posts` | Create a post |
+| GET | `/api/posts?sort=votes&q=term` | Search by literal text and sort by votes or date |
+| GET | `/api/posts/similar?q=term&limit=5` | Find up to 50 similar posts |
+| GET | `/api/posts/:id` | Read a post |
+| GET | `/api/posts/:id/summary` | Read an excerpt and reply count |
+| POST | `/api/posts/:id/reply` | Add a reply |
+| POST | `/api/posts/:id/upvote` | Upvote a post |
+| POST | `/api/posts/:id/answer` | Mark a post as answered |
+| GET | `/api/health` | Check API health |
 
 ### Example Request:
 
@@ -142,9 +143,9 @@ POST /api/posts
 ### Backend (`.env`)
 
 ```bash
-MONGO_URL=mongodb://mongo:27017/learnato_forum
+MONGO_URL=mongodb://localhost:27017/learnato_forum
 PORT=4000
-CORS_ORIGIN=http://localhost:5173
+ORIGIN=http://localhost:5173
 ```
 
 ### Frontend (`.env`)
