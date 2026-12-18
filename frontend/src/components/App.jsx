@@ -88,13 +88,28 @@ export default function App() {
   const [isSummarizing, setIsSummarizing] = useState(false);
 
   // ---------- Load posts ----------
-  const fetchPosts = async () => {
-    const url = `/api/posts?sort=${sort}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
-    const res = await fetch(url);
-    const data = await res.json();
-    setPosts(data);
-  };
-  useEffect(() => { fetchPosts(); }, [sort, q]);
+  const [searchError, setSearchError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({ sort, q });
+    async function loadPosts() {
+      try {
+        const res = await fetch('/api/posts?' + params, { signal: controller.signal });
+        const data = await res.json();
+        if (!res.ok || !Array.isArray(data)) throw new Error('Invalid search response');
+        if (!controller.signal.aborted) {
+          setSearchError('');
+          setPosts(data);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setSearchError('Unable to load posts. Check your connection or change your search.');
+        }
+      }
+    }
+    loadPosts();
+    return () => controller.abort();
+  }, [sort, q]);
 
   // ---------- Live updates ----------
   useEffect(() => {
@@ -143,16 +158,19 @@ export default function App() {
 
   // ---------- Similar questions (debounced on Title) ----------
   useEffect(() => {
+    const controller = new AbortController();
     const t = setTimeout(async () => {
       const s = (form.title || '').trim();
-      if (s.length < 3) { setSuggestions([]); return; }
+      if (s.length < 3 || s.length > 200) { setSuggestions([]); return; }
       try {
-        const r = await fetch(`/api/posts/similar?q=${encodeURIComponent(s)}&limit=5`);
+        const r = await fetch(`/api/posts/similar?q=${encodeURIComponent(s)}&limit=5`, { signal: controller.signal });
         const data = await r.json();
-        setSuggestions(data);
-      } catch { /* ignore */ }
+        if (!controller.signal.aborted) setSuggestions(r.ok && Array.isArray(data) ? data : []);
+      } catch {
+        if (!controller.signal.aborted) setSuggestions([]);
+      }
     }, 300);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); controller.abort(); };
   }, [form.title]);
 
   // ---------- Summarize selected post ----------
@@ -196,6 +214,8 @@ export default function App() {
         {/* Search and Filters */}
         <div className="flex gap-3 items-center flex-wrap">
           <input
+            aria-label="Search posts"
+            maxLength={200}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search posts..."
@@ -239,6 +259,7 @@ export default function App() {
           ) : null}
         </div>
       </header>
+      {searchError && <p role="alert" className="mb-4 text-red-700">{searchError}</p>}
 
       {/* MAIN */}
       <section className="grid md:grid-cols-3 gap-6">
